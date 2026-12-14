@@ -49,13 +49,16 @@ def extract_urls(output_text: str) -> list[str]:
     url_pattern = re.compile(r"->\s+(https?://\S+)")
     return url_pattern.findall(output_text)
 
-def validate_variables(variables: dict[str, Any]) -> None:
+def validate_variables(variables: dict[str, Any], clone_mode: bool = False) -> None:
+    """In clone mode, mirror openqa-clone-job: 'KEY:testname' scopes a setting to one job
+    of the cloned cluster, and an empty value deletes the setting."""
     if not variables:
         return
     for key, value in variables.items():
-        if key != key.upper():
+        name = key.split(':', 1)[0] if clone_mode else key
+        if name != name.upper():
             raise ValueError(f"Error: Variable '{key}' must be uppercase.")
-        if isinstance(value, str) and not value:
+        if isinstance(value, str) and not value and not clone_mode:
             raise ValueError(f"Error: Variable '{key}' cannot be an empty string.")
         if isinstance(value, list):
             if any(isinstance(item, str) and not item for item in value):
@@ -343,14 +346,13 @@ def main() -> None:
         current_file_urls = []
         for i, config in enumerate(configs):
             variables = config.get('variables', {})
+            flags = config.get('flags', [])
+            jobs_to_clone = config.get('jobs_to_clone', [])
             try:
-                validate_variables(variables)
+                validate_variables(variables, clone_mode=bool(jobs_to_clone))
             except ValueError as e:
                 print(e)
                 sys.exit(1)
-
-            flags = config.get('flags', [])
-            jobs_to_clone = config.get('jobs_to_clone', [])
 
             doc_label = f"doc {i+1}" if len(configs) > 1 else "doc"
 
