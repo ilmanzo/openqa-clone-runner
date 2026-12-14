@@ -43,6 +43,23 @@ class TestValidateVariables(unittest.TestCase):
             clone_runner.validate_variables(variables)
         self.assertEqual(str(cm.exception), "Error: Variable 'FLAVORS' contains an empty string in the list.")
 
+    def test_clone_mode_allows_empty_value(self):
+        # openqa-clone-job: KEY= deletes the setting
+        clone_runner.validate_variables({'UEFI_PFLASH_CODE': ''}, clone_mode=True)
+
+    def test_clone_mode_allows_scoped_key(self):
+        # openqa-clone-job: KEY:testname=value applies only to that job of the cluster
+        clone_runner.validate_variables({'HDD_1:ima_appraisal': 'x.qcow2', 'UEFI_PFLASH_VARS:agama_create-hdd': ''}, clone_mode=True)
+
+    def test_clone_mode_scoped_key_name_must_be_uppercase(self):
+        with self.assertRaises(ValueError) as cm:
+            clone_runner.validate_variables({'hdd_1:ima_appraisal': 'x'}, clone_mode=True)
+        self.assertEqual(str(cm.exception), "Error: Variable 'hdd_1:ima_appraisal' must be uppercase.")
+
+    def test_iso_mode_rejects_scoped_key(self):
+        with self.assertRaises(ValueError):
+            clone_runner.validate_variables({'HDD_1:ima_appraisal': 'x'})
+
     def test_non_string_values(self):
         variables = {
             'BUILD_ID': 12345,
@@ -130,6 +147,26 @@ class TestCloneRunnerCLI(unittest.TestCase):
         self.assertIn("[DRY RUN] Would execute:", output)
         self.assertIn("openqa-clone-job", output)
         self.assertNotIn("No new job URLs found in output.", output)
+        mock_subprocess.assert_not_called()
+
+    @WHICH_FOUND
+    @patch('subprocess.run')
+    @patch('clone_runner.load_configs')
+    @patch('pathlib.Path.is_file')
+    @patch('sys.stdout', new_callable=StringIO)
+    def test_dry_run_scoped_and_deleted_settings(self, mock_stdout: StringIO, mock_is_file: MagicMock, mock_load_configs: MagicMock, mock_subprocess: MagicMock, mock_which: MagicMock):
+        mock_is_file.return_value = True
+        mock_load_configs.return_value = [{
+            'jobs_to_clone': ['https://example.com/t1'],
+            'variables': {'UEFI_PFLASH_CODE': '', 'HDD_1:ima_appraisal': 'x.qcow2'}
+        }]
+
+        with patch('sys.argv', ['clone_runner.py', 'dummy.yaml', '--dry-run']):
+            clone_runner.main()
+
+        output = mock_stdout.getvalue()
+        self.assertIn(" UEFI_PFLASH_CODE= ", output + " ")
+        self.assertIn(" HDD_1:ima_appraisal=x.qcow2", output)
         mock_subprocess.assert_not_called()
 
     @WHICH_FOUND

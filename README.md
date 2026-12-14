@@ -66,6 +66,11 @@ variables:
   CASEDIR: "https://github.com/os-autoinst/os-autoinst-distri-opensuse.git"
 ```
 
+In clone mode, `variables` follow `openqa-clone-job` semantics:
+
+* an empty value deletes the setting from the cloned job(s), e.g. `UEFI_PFLASH_CODE: ''` becomes `UEFI_PFLASH_CODE=`
+* `KEY:testname` scopes a setting to one job of the cloned cluster (e.g. a chained parent cloned with `--parental-inheritance`), e.g. `HDD_1:ima_appraisal: 'my.qcow2'`. The part before `:` must be uppercase.
+
 2) post isos
 
 when the `jobs_to_clone` entry is missing, the script switches to `openqa-cli api -X post isos` mode. In this mode some variables are mandatory.
